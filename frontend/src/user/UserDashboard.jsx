@@ -5,76 +5,57 @@ import { apiRequest } from "../services/api";
 import "./UserDashboard.css";
 
 function UserDashboard() {
-  const location = useLocation();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [user] = useState(() => {
+    const savedUser = localStorage.getItem("user");
+    return location.state?.user || (savedUser ? JSON.parse(savedUser) : null);
+  });
 
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const savedUser = localStorage.getItem("user");
-
-  const user =
-    location.state?.user ||
-    (savedUser ? JSON.parse(savedUser) : null);
-
   useEffect(() => {
-    const fetchMyTasks = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token || !user) {
+      navigate("/user/login", { replace: true });
+      return;
+    }
+
+    const fetchTasks = async () => {
       try {
         setLoading(true);
         setError("");
 
         const data = await apiRequest("/tasks");
-        setTasks(data.tasks || []);
+        const taskList = Array.isArray(data) ? data : data.tasks || [];
+
+        setTasks(taskList);
       } catch (err) {
-        setError(err.message || "Unable to load your tasks.");
+        setError(err.message || "Unable to load tasks.");
       } finally {
         setLoading(false);
       }
     };
 
-    if (user) {
-      fetchMyTasks();
-    } else {
-      setLoading(false);
-    }
-  }, []);
+    fetchTasks();
+  }, [navigate, user]);
 
-  if (!user) {
-    return (
-      <div className="user-dashboard-page">
-        <div className="user-no-access">
-          <h2>Please Login First</h2>
-          <p>Your user session was not found.</p>
-          <Link to="/user/login">Go to User Login</Link>
-        </div>
-      </div>
-    );
-  }
-
-  const myTasks = tasks;
-
-  const completed = myTasks.filter(
-    task => task.status === "Completed"
-  ).length;
-
-  const pending = myTasks.filter(
-    task => task.status === "Pending"
-  ).length;
-
-  const inProgress = myTasks.filter(
-    task => task.status === "In Progress"
-  ).length;
-
-  const recentTasks = [...myTasks]
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .slice(0, 5);
+  const totalTasks = tasks.length;
+  const pendingTasks = tasks.filter(task => task.status === "Pending").length;
+  const inProgressTasks = tasks.filter(task => task.status === "In Progress").length;
+  const completedTasks = tasks.filter(task => task.status === "Completed").length;
 
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     navigate("/user/login", { replace: true });
   };
+
+  if (!user) return null;
 
   return (
     <div className="user-dashboard-page">
@@ -87,88 +68,77 @@ function UserDashboard() {
           </div>
         </div>
 
+        <div className="user-dashboard-account">
+          <div className="user-dashboard-avatar">
+            {user.name?.charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <strong>{user.name}</strong>
+            <small>USER ACCOUNT</small>
+          </div>
+        </div>
+
         <nav className="user-dashboard-nav">
-          <Link to="/user/dashboard" className="active">
-            <span>▦</span> Dashboard
-          </Link>
-
-          <Link to="/user/tasks" state={{ user }}>
-            <span>▤</span> My Tasks
-          </Link>
-
-          <Link to="/user/profile" state={{ user }}>
-            <span>♙</span> My Profile
-          </Link>
+          <Link to="/user/dashboard" className="active">▦ Dashboard</Link>
+          <Link to="/user/tasks">✓ My Tasks</Link>
+          <Link to="/user/profile">♙ My Profile</Link>
         </nav>
 
-        <button
-          className="user-dashboard-logout"
-          onClick={handleLogout}
-        >
-          <span>↪</span> Logout
+        <button className="user-dashboard-logout" onClick={handleLogout}>
+          ↪ Logout
         </button>
       </aside>
 
       <main className="user-dashboard-main">
         <header className="user-dashboard-header">
           <div>
-            <span className="user-dashboard-label">USER WORKSPACE</span>
-            <h1>My Dashboard</h1>
-            <p>Manage your work and track your daily progress.</p>
+            <p className="user-dashboard-label">USER WORKSPACE</p>
+            <h1>Dashboard</h1>
           </div>
 
           <div className="user-dashboard-account">
+            <span>Welcome, {user.name}</span>
             <div className="user-dashboard-avatar">
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <strong>{user.name}</strong>
-              <span>USER</span>
+              {user.name?.charAt(0).toUpperCase()}
             </div>
           </div>
         </header>
 
         <section className="user-dashboard-welcome">
           <div>
-            <span>WELCOME BACK!</span>
-            <h2>Hello, {user.name}!</h2>
-            <p>
-              Stay focused, complete your tasks and achieve your goals.
-            </p>
+            <p>YOUR PERSONAL WORKSPACE</p>
+            <h2>Welcome back, {user.name}!</h2>
+            <span>Stay focused and make today productive.</span>
           </div>
           <div className="user-welcome-icon">✦</div>
         </section>
 
-        {error && (
-          <p className="error-message">{error}</p>
-        )}
-
         <section className="user-dashboard-stats">
           <div className="user-stat-card">
-            <div className="user-stat-icon">▤</div>
+            <div className="user-stat-icon">▦</div>
             <span>Total Tasks</span>
-            <h2>{loading ? "..." : myTasks.length}</h2>
-            <p>Tasks assigned to you</p>
+            <h2>{totalTasks}</h2>
+            <p>All assigned tasks</p>
           </div>
 
           <div className="user-stat-card">
             <div className="user-stat-icon">◷</div>
-            <span>Pending Tasks</span>
-            <h2>{loading ? "..." : pending}</h2>
-            <p>Waiting to be completed</p>
+            <span>Pending</span>
+            <h2>{pendingTasks}</h2>
+            <p>Tasks waiting to start</p>
           </div>
 
           <div className="user-stat-card">
             <div className="user-stat-icon">↻</div>
             <span>In Progress</span>
-            <h2>{loading ? "..." : inProgress}</h2>
-            <p>Currently working on</p>
+            <h2>{inProgressTasks}</h2>
+            <p>Currently working</p>
           </div>
 
           <div className="user-stat-card">
             <div className="user-stat-icon">✓</div>
             <span>Completed</span>
-            <h2>{loading ? "..." : completed}</h2>
+            <h2>{completedTasks}</h2>
             <p>Successfully completed</p>
           </div>
         </section>
@@ -176,69 +146,61 @@ function UserDashboard() {
         <section className="user-dashboard-task-section">
           <div className="user-task-heading">
             <div>
-              <h2>My Recent Tasks</h2>
-              <p>Your latest assigned tasks</p>
+              <p>YOUR WORK</p>
+              <h2>Recent Tasks</h2>
             </div>
-
-            <Link to="/user/tasks" state={{ user }}>
-              View All →
-            </Link>
+            <Link to="/user/tasks">View All →</Link>
           </div>
 
-          <div className="user-task-table-wrapper">
-            <table className="user-task-table">
-              <thead>
-                <tr>
-                  <th>Task</th>
-                  <th>Priority</th>
-                  <th>Due Date</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {loading ? (
+          {loading ? (
+            <p className="user-no-tasks">Loading your tasks...</p>
+          ) : error ? (
+            <p className="user-no-tasks">{error}</p>
+          ) : tasks.length === 0 ? (
+            <p className="user-no-tasks">No tasks assigned to you yet.</p>
+          ) : (
+            <div className="user-task-table-wrapper">
+              <table className="user-task-table">
+                <thead>
                   <tr>
-                    <td colSpan="4">Loading your tasks...</td>
+                    <th>Task</th>
+                    <th>Priority</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
                   </tr>
-                ) : recentTasks.length > 0 ? (
-                  recentTasks.map(task => (
+                </thead>
+                <tbody>
+                  {tasks.slice(0, 5).map(task => (
                     <tr key={task._id}>
                       <td>
                         <strong>{task.title}</strong>
-                        <small>{task.description}</small>
+                        <small>{task.description || "No description"}</small>
                       </td>
                       <td>
-                        <span className={`user-priority ${(task.priority || "Medium").toLowerCase()}`}>
-                          {task.priority}
+                        <span className={`user-priority ${(task.priority || "medium").toLowerCase()}`}>
+                          {task.priority || "Medium"}
                         </span>
                       </td>
                       <td>
                         {task.dueDate
-                          ? new Date(task.dueDate).toLocaleDateString("en-GB")
-                          : "N/A"}
+                          ? new Date(task.dueDate).toLocaleDateString()
+                          : "Not set"}
                       </td>
                       <td>
-                        <span className={`user-status ${(task.status || "Pending").toLowerCase().replace(" ", "-")}`}>
+                        <span className={`user-status ${(task.status || "").toLowerCase().replace(/\s+/g, "-")}`}>
                           {task.status}
                         </span>
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="4" className="user-no-tasks">
-                      No tasks assigned to you yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <footer className="user-dashboard-footer">
-          © 2026 Task Manager. All rights reserved.
+          © {new Date().getFullYear()} Task Manager. All rights reserved.
         </footer>
       </main>
     </div>
