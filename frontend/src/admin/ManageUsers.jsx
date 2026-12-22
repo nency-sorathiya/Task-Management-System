@@ -10,26 +10,25 @@ function ManageUsers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [resetUser, setResetUser] = useState(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     password: "",
     role: "User",
-    status: "Active"
+    status: "Active",
   });
 
+  // LOAD USERS
   const loadUsers = async () => {
     try {
       setLoading(true);
+
       const data = await apiRequest("/auth/users");
+
       setUsers(data.users || []);
       setError("");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Failed to load users.");
     } finally {
       setLoading(false);
     }
@@ -39,144 +38,149 @@ function ManageUsers() {
     loadUsers();
   }, []);
 
+  // HANDLE INPUT CHANGE
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
+  // RESET FORM
   const resetForm = () => {
     setFormData({
       name: "",
       email: "",
       password: "",
       role: "User",
-      status: "Active"
+      status: "Active",
     });
+
     setEditId(null);
     setShowForm(false);
+    setError("");
   };
 
+  // ADD / UPDATE USER
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const isEditing = Boolean(editId);
 
     try {
       setError("");
 
-      if (editId) {
+      if (isEditing) {
+        // UPDATE USER DETAILS
         await apiRequest(`/auth/users/${editId}`, {
           method: "PUT",
           body: JSON.stringify({
-            name: formData.name,
-            email: formData.email,
+            name: formData.name.trim(),
+            email: formData.email.trim().toLowerCase(),
             role: formData.role,
-            status: formData.status
-          })
+            status: formData.status,
+          }),
         });
+
+        // UPDATE PASSWORD ONLY IF ENTERED
+        if (formData.password.trim()) {
+          await apiRequest(`/auth/users/${editId}/password`, {
+            method: "PUT",
+            body: JSON.stringify({
+              newPassword: formData.password,
+              confirmPassword: formData.password,
+            }),
+          });
+        }
+
+        alert("User updated successfully!");
       } else {
+        // ADD NEW USER
         await apiRequest("/auth/users", {
           method: "POST",
-          body: JSON.stringify(formData)
+          body: JSON.stringify({
+            name: formData.name.trim(),
+            email: formData.email.trim().toLowerCase(),
+            password: formData.password,
+            role: formData.role,
+            status: formData.status,
+          }),
         });
+
+        alert("User added successfully!");
       }
 
       resetForm();
       await loadUsers();
-      alert(editId ? "User updated successfully!" : "User added successfully!");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Something went wrong.");
     }
   };
 
+  // EDIT USER
   const handleEdit = (user) => {
     setFormData({
-      name: user.name,
-      email: user.email,
+      name: user.name || "",
+      email: user.email || "",
       password: "",
-      role: user.role,
-      status: user.status
+      role: user.role || "User",
+      status: user.status || "Active",
     });
 
     setEditId(user._id);
     setShowForm(true);
-    setResetUser(null);
+    setError("");
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  // OPEN ADD FORM
+  const openAddForm = () => {
+    setFormData({
+      name: "",
+      email: "",
+      password: "",
+      role: "User",
+      status: "Active",
+    });
+
+    setEditId(null);
+    setShowForm(true);
     setError("");
   };
 
-  const openResetPassword = (user) => {
-    setResetUser(user);
-    setNewPassword("");
-    setConfirmPassword("");
-    setShowForm(false);
-    setError("");
-  };
-
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
-    try {
-      setError("");
-
-      const data = await apiRequest(
-        `/auth/users/${resetUser._id}/password`,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            newPassword,
-            confirmPassword
-          })
-        }
-      );
-
-      alert(data.message || "Password reset successfully!");
-
-      setResetUser(null);
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (err) {
-      setError(err.message || "Password reset failed.");
-    }
-  };
-
+  // DELETE USER
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this user?")) {
-      return;
-    }
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this user?"
+    );
+
+    if (!confirmed) return;
 
     try {
       setError("");
 
       await apiRequest(`/auth/users/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
       });
 
       await loadUsers();
+
       alert("User deleted successfully!");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Failed to delete user.");
     }
-  };
-
-  const openAddForm = () => {
-    resetForm();
-    setResetUser(null);
-    setShowForm(true);
-    setError("");
   };
 
   return (
     <div className="manage-users-page">
+
+      {/* HEADER */}
       <div className="users-header">
         <div>
           <span className="users-label">ADMINISTRATION</span>
@@ -184,11 +188,15 @@ function ManageUsers() {
           <p>Manage and monitor all registered users.</p>
         </div>
 
-        <button className="add-user-btn" onClick={openAddForm}>
+        <button
+          className="add-user-btn"
+          onClick={openAddForm}
+        >
           + Add New User
         </button>
       </div>
 
+      {/* USER STATISTICS */}
       <div className="users-stats">
         <div className="user-stat-card">
           <span>Total Users</span>
@@ -197,19 +205,34 @@ function ManageUsers() {
 
         <div className="user-stat-card">
           <span>Active Users</span>
-          <h2>{users.filter(user => user.status === "Active").length}</h2>
+          <h2>
+            {users.filter(
+              (user) => user.status === "Active"
+            ).length}
+          </h2>
         </div>
 
         <div className="user-stat-card">
           <span>Inactive Users</span>
-          <h2>{users.filter(user => user.status === "Inactive").length}</h2>
+          <h2>
+            {users.filter(
+              (user) => user.status === "Inactive"
+            ).length}
+          </h2>
         </div>
       </div>
 
-      {error && <p className="error-message">{error}</p>}
+      {/* ERROR MESSAGE */}
+      {error && (
+        <p className="error-message">{error}</p>
+      )}
 
+      {/* ADD / EDIT FORM */}
       {showForm && (
-        <form className="user-form" onSubmit={handleSubmit}>
+        <form
+          className="user-form"
+          onSubmit={handleSubmit}
+        >
           <h2>{editId ? "Edit User" : "Add New User"}</h2>
 
           <input
@@ -230,29 +253,48 @@ function ManageUsers() {
             required
           />
 
-          {!editId && (
-            <input
-              type="password"
-              name="password"
-              placeholder="Enter password (minimum 8 characters)"
-              value={formData.password}
-              onChange={handleChange}
-              minLength="8"
-              required
-            />
+          <input
+            type="password"
+            name="password"
+            placeholder={
+              editId
+                ? "New password (leave blank to keep current)"
+                : "Enter password (minimum 8 characters)"
+            }
+            value={formData.password}
+            onChange={handleChange}
+            minLength="8"
+            required={!editId}
+          />
+
+          {editId && (
+            <small>
+              Leave password blank if you do not want to change it.
+            </small>
           )}
 
-          <select name="role" value={formData.role} onChange={handleChange}>
+          <select
+            name="role"
+            value={formData.role}
+            onChange={handleChange}
+          >
             <option value="User">User</option>
             <option value="Admin">Admin</option>
           </select>
 
-          <select name="status" value={formData.status} onChange={handleChange}>
+          <select
+            name="status"
+            value={formData.status}
+            onChange={handleChange}
+          >
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
           </select>
 
-          <button type="submit" className="save-user-btn">
+          <button
+            type="submit"
+            className="save-user-btn"
+          >
             {editId ? "Update User" : "Save User"}
           </button>
 
@@ -266,51 +308,7 @@ function ManageUsers() {
         </form>
       )}
 
-      {resetUser && (
-        <form className="user-form" onSubmit={handleResetPassword}>
-          <h2>Reset Password</h2>
-
-          <p>
-            User: <strong>{resetUser.name}</strong>
-          </p>
-
-          <input
-            type="password"
-            placeholder="Enter new password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            minLength="8"
-            required
-          />
-
-          <input
-            type="password"
-            placeholder="Confirm new password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            minLength="8"
-            required
-          />
-
-          <button type="submit" className="save-user-btn">
-            Reset Password
-          </button>
-
-          <button
-            type="button"
-            className="cancel-user-btn"
-            onClick={() => {
-              setResetUser(null);
-              setNewPassword("");
-              setConfirmPassword("");
-              setError("");
-            }}
-          >
-            Cancel
-          </button>
-        </form>
-      )}
-
+      {/* USERS TABLE */}
       <div className="users-table-card">
         <h2>All Registered Users</h2>
 
@@ -336,34 +334,35 @@ function ManageUsers() {
                   <td colSpan="5">No users found.</td>
                 </tr>
               ) : (
-                users.map(user => (
+                users.map((user) => (
                   <tr key={user._id}>
                     <td>{user.name}</td>
+
                     <td>{user.email}</td>
+
                     <td>{user.role}</td>
+
                     <td>
-                      <span className={`user-status ${user.status.toLowerCase()}`}>
+                      <span
+                        className={`user-status ${
+                          (user.status || "Inactive").toLowerCase()
+                        }`}
+                      >
                         {user.status}
                       </span>
                     </td>
+
                     <td>
                       <button
+                        type="button"
                         className="edit-user-btn"
                         onClick={() => handleEdit(user)}
                       >
                         Edit
                       </button>
 
-                      {user.role === "User" && (
-                        <button
-                          className="edit-user-btn"
-                          onClick={() => openResetPassword(user)}
-                        >
-                          Reset Password
-                        </button>
-                      )}
-
                       <button
+                        type="button"
                         className="delete-user-btn"
                         onClick={() => handleDelete(user._id)}
                       >
@@ -377,6 +376,7 @@ function ManageUsers() {
           </table>
         </div>
       </div>
+
     </div>
   );
 }
