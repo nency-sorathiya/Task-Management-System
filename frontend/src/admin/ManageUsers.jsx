@@ -10,6 +10,10 @@ function ManageUsers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [resetUser, setResetUser] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -96,7 +100,53 @@ function ManageUsers() {
 
     setEditId(user._id);
     setShowForm(true);
+    setResetUser(null);
     setError("");
+  };
+
+  const openResetPassword = (user) => {
+    setResetUser(user);
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowForm(false);
+    setError("");
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    try {
+      setError("");
+
+      const data = await apiRequest(
+        `/auth/users/${resetUser._id}/password`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            newPassword,
+            confirmPassword
+          })
+        }
+      );
+
+      alert(data.message || "Password reset successfully!");
+
+      setResetUser(null);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setError(err.message || "Password reset failed.");
+    }
   };
 
   const handleDelete = async (id) => {
@@ -106,6 +156,7 @@ function ManageUsers() {
 
     try {
       setError("");
+
       await apiRequest(`/auth/users/${id}`, {
         method: "DELETE"
       });
@@ -119,6 +170,7 @@ function ManageUsers() {
 
   const openAddForm = () => {
     resetForm();
+    setResetUser(null);
     setShowForm(true);
     setError("");
   };
@@ -214,6 +266,51 @@ function ManageUsers() {
         </form>
       )}
 
+      {resetUser && (
+        <form className="user-form" onSubmit={handleResetPassword}>
+          <h2>Reset Password</h2>
+
+          <p>
+            User: <strong>{resetUser.name}</strong>
+          </p>
+
+          <input
+            type="password"
+            placeholder="Enter new password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            minLength="8"
+            required
+          />
+
+          <input
+            type="password"
+            placeholder="Confirm new password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            minLength="8"
+            required
+          />
+
+          <button type="submit" className="save-user-btn">
+            Reset Password
+          </button>
+
+          <button
+            type="button"
+            className="cancel-user-btn"
+            onClick={() => {
+              setResetUser(null);
+              setNewPassword("");
+              setConfirmPassword("");
+              setError("");
+            }}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
       <div className="users-table-card">
         <h2>All Registered Users</h2>
 
@@ -256,6 +353,15 @@ function ManageUsers() {
                       >
                         Edit
                       </button>
+
+                      {user.role === "User" && (
+                        <button
+                          className="edit-user-btn"
+                          onClick={() => openResetPassword(user)}
+                        >
+                          Reset Password
+                        </button>
+                      )}
 
                       <button
                         className="delete-user-btn"
