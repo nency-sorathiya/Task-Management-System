@@ -267,12 +267,6 @@ function ManageUsers() {
             required={!editId}
           />
 
-          {editId && (
-            <small>
-              Leave password blank if you do not want to change it.
-            </small>
-          )}
-
           <select
             name="role"
             value={formData.role}
