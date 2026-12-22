@@ -338,6 +338,65 @@ router.put("/users/:id", protect, async (req, res) => {
   }
 });
 
+// RESET USER PASSWORD (ADMIN ONLY)
+router.put("/users/:id/password", protect, async (req, res) => {
+  try {
+    if (req.user.role !== "Admin") {
+      return res.status(403).json({
+        message: "Only Admin can reset user password."
+      });
+    }
+
+    const { id } = req.params;
+    const { newPassword, confirmPassword } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "Invalid user ID."
+      });
+    }
+
+    if (!newPassword || !confirmPassword) {
+      return res.status(400).json({
+        message: "Please fill all password fields."
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        message: "Password must be at least 8 characters."
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        message: "Passwords do not match."
+      });
+    }
+
+    const user = await User.findById(id);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found."
+      });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 12);
+    await user.save();
+
+    res.json({
+      message: "User password reset successfully!"
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      message: "Password reset failed.",
+      error: error.message
+    });
+  }
+});
+
 // DELETE USER (ADMIN ONLY)
 router.delete("/users/:id", protect, async (req, res) => {
   try {
